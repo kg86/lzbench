@@ -81,6 +81,45 @@ void EncodeCFG(EDICT *ed, FILE *output) {
   free(bitout);
 }
 
+size_t EncodeCFGToBuffer(EDICT *ed, unsigned char *outbuf, size_t outsize) {
+  BITOUT *bitout;
+
+  ed->newcode = CHAR_SIZE;
+  if (outsize < sizeof(uint) * 2) {
+    return 0;
+  }
+
+  // Header
+  memcpy(outbuf, &ed->txt_len, sizeof(uint));
+  memcpy(outbuf + sizeof(uint), &ed->num_rules, sizeof(uint));
+  size_t header_written = sizeof(uint) * 2;
+
+  bitout = createBitoutToMemory(outbuf + header_written, outsize - header_written);
+  if (bitout == NULL) {
+    return 0;
+  }
+
+  encodeCFG_rec(ed->start, ed, bitout);
+  putParen(CP, bitout);
+  flushBitout(bitout);
+
+  if (bitout->overflow) {
+    free(bitout->buftop);
+    free(bitout);
+    return 0;
+  }
+
+  size_t body_written = bitout_bytes_written(bitout);
+  size_t total = header_written + body_written;
+  free(bitout->buftop);
+  free(bitout);
+
+  if (body_written == 0 || total > outsize) {
+    return 0;
+  }
+  return total;
+}
+
 EDICT *ReadCFG(FILE *input) {
   uint i;
   uint num_rules, txt_len;

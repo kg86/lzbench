@@ -52,11 +52,23 @@ BITOUT *createBitout(FILE *output) {
   BITOUT *b = (BITOUT*)malloc(sizeof(BITOUT));
 
   b->output = output;
+  b->membuf = NULL;
+  b->memsize = 0;
+  b->mempos = 0;
+  b->overflow = 0;
   b->emplen = W_BITS;
   b->bitbuf = 0;
   b->buftop = (uint*)calloc(BITOUT_BUF_LEN+1, sizeof(uint));
   b->bufpos = b->buftop;
   b->bufend = b->buftop + BITOUT_BUF_LEN;
+  return b;
+}
+
+BITOUT *createBitoutToMemory(unsigned char *output, size_t outsize) {
+  BITOUT *b = createBitout(NULL);
+  b->membuf = output;
+  b->memsize = outsize;
+  b->mempos = 0;
   return b;
 }
 
@@ -93,7 +105,19 @@ void writeBits(BITOUT *b, uint x, uint wblen) {
     }
  
     if (b->bufpos == b->bufend) {
-      fwrite(b->buftop, sizeof(uint), BITOUT_BUF_LEN, b->output);
+      size_t bytes = sizeof(uint) * BITOUT_BUF_LEN;
+      if (b->output != NULL) {
+        fwrite(b->buftop, sizeof(uint), BITOUT_BUF_LEN, b->output);
+      } else if (!b->overflow) {
+        if (b->mempos + bytes > b->memsize) {
+          b->overflow = 1;
+          bytes = (b->memsize > b->mempos) ? (b->memsize - b->mempos) : 0;
+        }
+        if (bytes > 0) {
+          memcpy(b->membuf + b->mempos, b->buftop, bytes);
+          b->mempos += bytes;
+        }
+      }
       memset(b->buftop, 0, sizeof(uint)*BITOUT_BUF_LEN);
       b->bufpos = b->buftop;
     }
@@ -107,9 +131,24 @@ void flushBitout(BITOUT *b)
     *(b->bufpos) = b->bitbuf;
     b->bufpos++;
   }
-  n = fwrite(b->buftop, sizeof(uint), b->bufpos - b->buftop, b->output);
-  memset(b->buftop, 0, sizeof(uint)*BITOUT_BUF_LEN);
-  b->bufpos = b->buftop;
+  n = (uint)(b->bufpos - b->buftop);
+  if (n != 0) {
+    size_t bytes = sizeof(uint) * n;
+    if (b->output != NULL) {
+      fwrite(b->buftop, sizeof(uint), n, b->output);
+    } else if (!b->overflow) {
+      if (b->mempos + bytes > b->memsize) {
+        b->overflow = 1;
+        bytes = (b->memsize > b->mempos) ? (b->memsize - b->mempos) : 0;
+      }
+      if (bytes > 0) {
+        memcpy(b->membuf + b->mempos, b->buftop, bytes);
+        b->mempos += bytes;
+      }
+    }
+    memset(b->buftop, 0, sizeof(uint)*BITOUT_BUF_LEN);
+    b->bufpos = b->buftop;
+  }
   b->bitbuf = 0;
   b->emplen = W_BITS;
 }
@@ -118,11 +157,22 @@ BITIN *createBitin(FILE *input) {
   BITIN *b = (BITIN*)malloc(sizeof(BITIN));
 
   b->input = input;
+  b->membuf = NULL;
+  b->memsize = 0;
+  b->mempos = 0;
   b->bitlen = 0;
   b->bitbuf = 0;
   b->buftop = (uint*)calloc(BITIN_BUF_LEN, sizeof(uint));
   b->bufpos = b->bufend = b->buftop;
 
+  return b;
+}
+
+BITIN *createBitinFromMemory(const unsigned char *input, size_t insize) {
+  BITIN *b = createBitin(NULL);
+  b->membuf = input;
+  b->memsize = insize;
+  b->mempos = 0;
   return b;
 }
 
@@ -149,7 +199,15 @@ uint readBits(BITIN *b, uint rblen) {
   }
   else {
     if (b->bufpos == b->bufend) {
-      n = fread(b->buftop, sizeof(uint), BITIN_BUF_LEN, b->input);
+      if (b->input != NULL) {
+        n = fread(b->buftop, sizeof(uint), BITIN_BUF_LEN, b->input);
+      } else {
+        size_t remaining = (b->memsize > b->mempos) ? (b->memsize - b->mempos) : 0;
+        size_t tocopy = remaining > (BITIN_BUF_LEN * sizeof(uint)) ? (BITIN_BUF_LEN * sizeof(uint)) : remaining;
+        memcpy(b->buftop, b->membuf + b->mempos, tocopy);
+        n = (uint)(tocopy / sizeof(uint));
+        b->mempos += (size_t)n * sizeof(uint);
+      }
       b->bufpos = b->buftop;
       b->bufend = b->buftop + n;
       if (b->bufend < b->buftop) {
@@ -170,4 +228,8 @@ uint readBits(BITIN *b, uint rblen) {
   }
 
   return x;
+}
+
+size_t bitout_bytes_written(BITOUT *b) {
+  return (b->output != NULL) ? 0 : b->mempos;
 }

@@ -39,6 +39,7 @@ typedef struct Dictionary {
 
 // function prototype declarations
 DICT *GrammarTrans_LCA  (FILE *input);
+DICT *GrammarTrans_LCA_from_buffer(const uchar *input, size_t insize);
 void OutputGeneratedCFG (DICT *d, FILE *output);
 void DestructDict       (DICT *d);
 

@@ -59,6 +59,7 @@ static CODE searchRule(DICT *d, CODE left, CODE right);
 static CODE reverseAccess(DICT *d, CODE left, CODE right);
 static DICT *createDictionary();
 static void grammarTrans_rec(DICT *d, QU *q, CODE c);
+static void finalizeGrammar(DICT *d, QU *dummy_que);
 
 static QU *createQueue() {
   uint i;
@@ -333,8 +334,7 @@ static INLINE void grammarTrans_rec(DICT *d, QU *p, CODE c) {
 DICT *GrammarTrans_LCA(FILE *input) {
   uchar *w, *w_top;
   uint lg;
-  QU *dummy_que, *que;
-  CODE v, x1, x2;
+  QU *dummy_que;
   DICT *d;
   long cnt = 0;
 
@@ -351,24 +351,8 @@ DICT *GrammarTrans_LCA(FILE *input) {
   }
   d->txt_len = cnt;
 
-  que = dummy_que->next;
-  while (que->next != NULL || que->num > 2) {
-    deQueue(que);
-    while (que->num > 1) {
-      x1 = deQueue(que);
-      x2 = deQueue(que);
-      v = reverseAccess(d, x1, x2);
-      grammarTrans_rec(d, que, v);
-    }
-    if (que->num == 1) {
-      x1 = deQueue(que);
-      grammarTrans_rec(d, que, x1);
-    }
-    que = que->next;
-  }
-
   free(w_top);
-  destructQueues(dummy_que);
+  finalizeGrammar(d, dummy_que);
   return d;
 }
 
@@ -389,4 +373,44 @@ void DestructDict(DICT *d) {
   if (d->h_list != NULL)
     free(d->h_list);
   free(d);
+}
+
+DICT *GrammarTrans_LCA_from_buffer(const uchar *input, size_t insize) {
+  QU *dummy_que;
+  DICT *d;
+  size_t idx = 0;
+
+  dummy_que = createQueue();
+  d = createDictionary();
+
+  while (idx < insize) {
+    grammarTrans_rec(d, dummy_que, input[idx]);
+    idx++;
+  }
+  d->txt_len = insize;
+  finalizeGrammar(d, dummy_que);
+  return d;
+}
+
+static void finalizeGrammar(DICT *d, QU *dummy_que)
+{
+  QU *que = dummy_que->next;
+  CODE v, x1, x2;
+
+  while (que->next != NULL || que->num > 2) {
+    deQueue(que);
+    while (que->num > 1) {
+      x1 = deQueue(que);
+      x2 = deQueue(que);
+      v = reverseAccess(d, x1, x2);
+      grammarTrans_rec(d, que, v);
+    }
+    if (que->num == 1) {
+      x1 = deQueue(que);
+      grammarTrans_rec(d, que, x1);
+    }
+    que = que->next;
+  }
+
+  destructQueues(dummy_que);
 }

@@ -39,6 +39,7 @@ typedef struct EncodeDictionary
 
 EDICT *ReadCFG(FILE *input);
 void EncodeCFG(EDICT *dict, FILE *output);
+size_t EncodeCFGToBuffer(EDICT *dict, unsigned char *outbuf, size_t outsize);
 void DestructEDict(EDICT *dict);
 
 #endif /* CFG2ENC_H */

@@ -39,14 +39,6 @@ extern "C" {
 #include "misc/lcacomp/enc2txt.h"
 }
 
-#if defined(_WIN32)
-static bool lcacomp_rewind(FILE *file) { return _fseeki64(file, 0, SEEK_SET) == 0; }
-static int64_t lcacomp_tell(FILE *file) { return static_cast<int64_t>(_ftelli64(file)); }
-#else
-static bool lcacomp_rewind(FILE *file) { return fseeko(file, 0, SEEK_SET) == 0; }
-static int64_t lcacomp_tell(FILE *file) { return static_cast<int64_t>(ftello(file)); }
-#endif
-
 // Adopted from lcacomp.c to reuse the generated grammar as an encoded dictionary.
 static EDICT *lcacomp_convert_dict(DICT *dict)
 {
@@ -88,80 +80,22 @@ static EDICT *lcacomp_convert_dict(DICT *dict)
 int64_t lzbench_lcacomp_compress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options)
 {
     (void)codec_options;
-    FILE *input = tmpfile();
-    if (!input) return 0;
-
-    size_t written = fwrite(inbuf, 1, insize, input);
-    if (written != insize || !lcacomp_rewind(input))
-    {
-        fclose(input);
-        return 0;
-    }
-
-    DICT *dict = GrammarTrans_LCA(input);
-    fclose(input);
+    DICT *dict = GrammarTrans_LCA_from_buffer((const unsigned char *)inbuf, insize);
     if (!dict) return 0;
 
     EDICT *edict = lcacomp_convert_dict(dict);
     if (!edict) return 0;
 
-    FILE *output = tmpfile();
-    if (!output)
-    {
-        DestructEDict(edict);
-        return 0;
-    }
-
-    EncodeCFG(edict, output);
+    size_t compressed_size = EncodeCFGToBuffer(edict, (unsigned char *)outbuf, outsize);
     DestructEDict(edict);
-    fflush(output);
-
-    int64_t compressed_size = lcacomp_tell(output);
-    if (compressed_size < 0 || static_cast<size_t>(compressed_size) > outsize || !lcacomp_rewind(output))
-    {
-        fclose(output);
-        return 0;
-    }
-
-    size_t read_size = fread(outbuf, 1, (size_t)compressed_size, output);
-    fclose(output);
-    return read_size == (size_t)compressed_size ? (int64_t)read_size : 0;
+    return compressed_size;
 }
 
 int64_t lzbench_lcacomp_decompress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options)
 {
     (void)codec_options;
-    FILE *input = tmpfile();
-    if (!input) return 0;
-
-    size_t written = fwrite(inbuf, 1, insize, input);
-    if (written != insize || !lcacomp_rewind(input))
-    {
-        fclose(input);
-        return 0;
-    }
-
-    FILE *output = tmpfile();
-    if (!output)
-    {
-        fclose(input);
-        return 0;
-    }
-
-    DecodeCFG(input, output);
-    fclose(input);
-    fflush(output);
-
-    int64_t decoded_size = lcacomp_tell(output);
-    if (decoded_size < 0 || static_cast<size_t>(decoded_size) > outsize || !lcacomp_rewind(output))
-    {
-        fclose(output);
-        return 0;
-    }
-
-    size_t read_size = fread(outbuf, 1, (size_t)decoded_size, output);
-    fclose(output);
-    return read_size == (size_t)decoded_size ? (int64_t)read_size : 0;
+    size_t decoded_size = DecodeCFGToBuffer((const unsigned char *)inbuf, insize, (unsigned char *)outbuf, outsize);
+    return decoded_size;
 }
 #endif
 

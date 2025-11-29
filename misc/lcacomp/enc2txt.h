@@ -29,5 +29,6 @@
 #include"lcacommon.h"
 
 void DecodeCFG(FILE *input, FILE *output);
+size_t DecodeCFGToBuffer(const unsigned char *input, size_t insize, unsigned char *output, size_t outsize);
 
 #endif /* ENCODE2CFG_H */

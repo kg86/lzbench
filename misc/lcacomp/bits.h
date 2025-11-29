@@ -28,6 +28,9 @@
 
 typedef struct bit_input {
   FILE *input;
+  const unsigned char *membuf;
+  size_t memsize;
+  size_t mempos;
   uint bitlen;
   uint bitbuf;
   uint *bufpos;
@@ -37,6 +40,10 @@ typedef struct bit_input {
 
 typedef struct bit_output {
   FILE *output;
+  unsigned char *membuf;
+  size_t memsize;
+  size_t mempos;
+  int overflow;
   uint emplen;
   uint bitbuf;
   uint *bufpos;
@@ -46,11 +53,14 @@ typedef struct bit_output {
 
 
 BITIN *createBitin(FILE *input);
+BITIN *createBitinFromMemory(const unsigned char *input, size_t insize);
 uint readBits(BITIN *bitin, uint readBitLen);
 
 BITOUT *createBitout(FILE *output);
+BITOUT *createBitoutToMemory(unsigned char *output, size_t outsize);
 void writeBits(BITOUT *bitout, uint symbol, uint writeBitLen);
 void flushBitout(BITOUT *bitout);
+size_t bitout_bytes_written(BITOUT *bitout);
 
 
 /*
