@@ -175,6 +175,15 @@ int64_t lzbench_memlz_decompress(char* inbuf, size_t insize, char* outbuf, size_
 #endif
 
 
+#ifndef BENCH_REMOVE_LCACOMP
+    int64_t lzbench_lcacomp_compress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options);
+    int64_t lzbench_lcacomp_decompress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options);
+#else
+    #define lzbench_lcacomp_compress NULL
+    #define lzbench_lcacomp_decompress NULL
+#endif
+
+
 #ifndef BENCH_REMOVE_LIBDEFLATE
     int64_t lzbench_libdeflate_compress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options);
     int64_t lzbench_libdeflate_decompress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options);

@@ -582,6 +582,13 @@ else
 endif
 
 
+ifeq "$(DONT_BUILD_LCACOMP)" "1"
+    DEFINES += -DBENCH_REMOVE_LCACOMP
+else
+    MISC_FILES += misc/lcacomp/bits.o misc/lcacomp/cfg2enc.o misc/lcacomp/enc2txt.o misc/lcacomp/txt2cfg_online.o
+endif
+
+
 ifeq "$(DONT_BUILD_LZJB)" "1"
     DEFINES += -DBENCH_REMOVE_LZJB
 else

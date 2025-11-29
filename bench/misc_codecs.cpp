@@ -32,6 +32,140 @@ int64_t lzbench_glza_decompress(char *inbuf, size_t insize, char *outbuf, size_t
 #endif
 
 
+#ifndef BENCH_REMOVE_LCACOMP
+extern "C" {
+#include "misc/lcacomp/txt2cfg_online.h"
+#include "misc/lcacomp/cfg2enc.h"
+#include "misc/lcacomp/enc2txt.h"
+}
+
+#if defined(_WIN32)
+static bool lcacomp_rewind(FILE *file) { return _fseeki64(file, 0, SEEK_SET) == 0; }
+static int64_t lcacomp_tell(FILE *file) { return static_cast<int64_t>(_ftelli64(file)); }
+#else
+static bool lcacomp_rewind(FILE *file) { return fseeko(file, 0, SEEK_SET) == 0; }
+static int64_t lcacomp_tell(FILE *file) { return static_cast<int64_t>(ftello(file)); }
+#endif
+
+// Adopted from lcacomp.c to reuse the generated grammar as an encoded dictionary.
+static EDICT *lcacomp_convert_dict(DICT *dict)
+{
+    if (!dict || dict->num_rules == 0) return NULL;
+
+    EDICT *edict = (EDICT*)malloc(sizeof(EDICT));
+    if (!edict)
+    {
+        DestructDict(dict);
+        return NULL;
+    }
+
+    edict->txt_len   = dict->txt_len;
+    edict->start     = dict->num_rules - 1;
+    edict->rule      = dict->rule;
+    edict->num_rules = dict->num_rules;
+    edict->tcode     = dict->h_list;
+    edict->newcode   = CHAR_SIZE;
+
+    if (edict->tcode == NULL)
+    {
+        DestructDict(dict);
+        free(edict);
+        return NULL;
+    }
+
+    for (uint i = 0; i <= CHAR_SIZE; i++) {
+        edict->tcode[i] = i;
+    }
+    for (uint i = CHAR_SIZE + 1; i < dict->num_rules; i++) {
+        edict->tcode[i] = DUMMY_CODE;
+    }
+
+    free(dict->h_entry);
+    free(dict);
+    return edict;
+}
+
+int64_t lzbench_lcacomp_compress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options)
+{
+    (void)codec_options;
+    FILE *input = tmpfile();
+    if (!input) return 0;
+
+    size_t written = fwrite(inbuf, 1, insize, input);
+    if (written != insize || !lcacomp_rewind(input))
+    {
+        fclose(input);
+        return 0;
+    }
+
+    DICT *dict = GrammarTrans_LCA(input);
+    fclose(input);
+    if (!dict) return 0;
+
+    EDICT *edict = lcacomp_convert_dict(dict);
+    if (!edict) return 0;
+
+    FILE *output = tmpfile();
+    if (!output)
+    {
+        DestructEDict(edict);
+        return 0;
+    }
+
+    EncodeCFG(edict, output);
+    DestructEDict(edict);
+    fflush(output);
+
+    int64_t compressed_size = lcacomp_tell(output);
+    if (compressed_size < 0 || static_cast<size_t>(compressed_size) > outsize || !lcacomp_rewind(output))
+    {
+        fclose(output);
+        return 0;
+    }
+
+    size_t read_size = fread(outbuf, 1, (size_t)compressed_size, output);
+    fclose(output);
+    return read_size == (size_t)compressed_size ? (int64_t)read_size : 0;
+}
+
+int64_t lzbench_lcacomp_decompress(char *inbuf, size_t insize, char *outbuf, size_t outsize, codec_options_t *codec_options)
+{
+    (void)codec_options;
+    FILE *input = tmpfile();
+    if (!input) return 0;
+
+    size_t written = fwrite(inbuf, 1, insize, input);
+    if (written != insize || !lcacomp_rewind(input))
+    {
+        fclose(input);
+        return 0;
+    }
+
+    FILE *output = tmpfile();
+    if (!output)
+    {
+        fclose(input);
+        return 0;
+    }
+
+    DecodeCFG(input, output);
+    fclose(input);
+    fflush(output);
+
+    int64_t decoded_size = lcacomp_tell(output);
+    if (decoded_size < 0 || static_cast<size_t>(decoded_size) > outsize || !lcacomp_rewind(output))
+    {
+        fclose(output);
+        return 0;
+    }
+
+    size_t read_size = fread(outbuf, 1, (size_t)decoded_size, output);
+    fclose(output);
+    return read_size == (size_t)decoded_size ? (int64_t)read_size : 0;
+}
+#endif
+
+
 
 #ifndef BENCH_REMOVE_LZJB
 #include "lz/lzjb/lzjb2010.h"
